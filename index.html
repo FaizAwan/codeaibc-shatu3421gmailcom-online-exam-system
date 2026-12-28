@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+<meta charset="UTF-8">
+<title>Anas Exam Pro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#f4f5f9;
+  --card-bg:#fff;
+  --text:#222;
+  --accent:#3b82f6;
+  --shadow:rgba(0,0,0,.1);
+  --radius:.8rem;
+  --spacing:.75rem;
+  --font:"Inter",sans-serif;
+}
+body.dark{--bg:#1e1e2e;--card-bg:#2c2c3c;--text:#e4e4e7;--accent:#60a5fa}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.6}
+button{background:var(--accent);color:#fff;border:none;padding:.5rem 1rem;border-radius:var(--radius);cursor:pointer}
+button:disabled{opacity:.6;cursor:not-allowed}
+.card{background:var(--card-bg);border-radius:var(--radius);box-shadow:0 2px 6px var(--shadow);padding:var(--spacing);margin:var(--spacing) auto;max-width:420px}
+h1{font-size:1.8rem;text-align:center;margin-bottom:var(--spacing)}
+h2{font-size:1.4rem;margin-bottom:.5rem}
+label{display:block;margin-bottom:.3rem}
+input[type="text"],input[type="email"]{width:100%;padding:.5rem;border:1px solid #ccc;border-radius:var(--radius);margin-bottom:var(--spacing)}
+select{width:100%;padding:.5rem;border:1px solid #ccc;border-radius:var(--radius);margin-bottom:var(--spacing)}
+.toggle{display:flex;justify-content:center;margin-top:var(--spacing)}
+.toggle button{margin:0 .3rem}
+.timer{font-weight:bold;margin-bottom:.5rem}
+.progress{background:#e0e0e0;border-radius:var(--radius);overflow:hidden;height:8px;margin:var(--spacing) 0}
+.progress div{background:var(--accent);height:100%}
+@media (prefers-reduced-motion){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const db = JSON.parse(localStorage.getItem('examDB')||'{}');
+const users = db.users||[];
+const questions = db.questions||[];
+const subjects = db.subjects||[];
+const history = db.history||[];
+const leaderboard = db.leaderboard||[];
+let currentUser=null;let currentExam=null;let examTimer=null;let questionTimer=null;
+function saveDB(){localStorage.setItem('examDB',JSON.stringify({users,questions,subjects,history,leaderboard}));}
+function shuffle(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}} 
+function init(){render();}
+function render(){let html='';if(!currentUser){html+=registrationForm();}else{html+=dashboard();}document.getElementById('app').innerHTML=html;}
+function registrationForm(){return `<div class="card"><h1>Register</h1><form id="regForm"><label>Name (Roman Urdu)</label><input type="text" id="name" required><label>Email</label><input type="email" id="email" required><label>Class</label><select id="class" required><option value="">Select</option>${[9,10,11,12].map(c=>`<option value="${c}">${c}</option>`).join('')}</select><button type="submit">Register</button></form><div id="regMsg"></div></div>`;}
+function dashboard(){return `<div class="card"><h1>Welcome, ${currentUser.name}</h1><button onclick="startExam()">Take Exam</button><button onclick="viewHistory()">History</button><button onclick="toggleMode()">Dark/Light</button>${leaderboardSection()}</div>`;}
+function leaderboardSection(){if(leaderboard.length===0)return '';return `<h2>Leaderboard</h2><ul>${leaderboard.slice(0,5).map((u,i)=>`<li>${i+1}. ${u.name} - ${u.score} (${u.percent}%)</li>`).join('')}</ul>`;}
+function startExam(){currentExam={userId:currentUser.id,answers:[],current:0,score:0,correct:0,started:new Date()};renderExam();}
+function renderExam(){let q=currentExam.answers[currentExam.current]||{question:questions[Math.floor(Math.random()*questions.length)]};shuffle(q.options||q.question.options);const qn=q.question||q.question;const opts=qn.options||[];let html=`<div class="card"><h2>Question ${currentExam.current+1}</h2><div class="timer" id="timer"></div><div class="progress"><div id="progress"></div></div><p>${qn.text}</p>`;opts.forEach((o,i)=>{html+=`<label><input type="radio" name="opt" value="${i}"> ${o}</label>`;});html+=`<div class="toggle"><button id="prev" ${currentExam.current===0?'disabled':''}>Prev</button><button id="next">${currentExam.current===questions.length-1?'Finish':'Next'}</button></div></div>`;document.getElementById('app').innerHTML=html;setupTimer();document.getElementById('prev').onclick=()=>{saveAnswer();currentExam.current--;renderExam();};document.getElementById('next').onclick=()=>{saveAnswer();if(currentExam.current===questions.length-1){submitExam();return;}currentExam.current++;renderExam();};}
+function saveAnswer(){const sel=document.querySelector('input[name="opt"]:checked');currentExam.answers[currentExam.current]={question:currentExam.answers[currentExam.current]?.question||questions[currentExam.current],opt:sel?sel.value:null};}
+function setupTimer(){let seconds=0;const max=60*questions.length;function tick(){seconds++;document.getElementById('timer').textContent=`${(seconds/60).toFixed(2)} min`;document.getElementById('progress').style.width=`${(seconds/max)*100}%`;if(seconds>=max){submitExam();}}examTimer=setInterval(tick,1000);}
+function submitExam(){clearInterval(examTimer);currentExam.score=currentExam.answers.filter(a=>a.opt===a.question.correct).length;currentExam.percent=+(currentExam.score/questions.length*100).toFixed(2);currentExam.grade=gradeCalc(currentExam.percent);history.push(currentExam);leaderboard.push({name:currentUser.name,score:currentExam.score,percent:currentExam.percent});saveDB();renderResult();}
+function gradeCalc(p){if(p>=90)return' A++';if(p>=80)return' A+';if(p>=70)return' A';if(p>=60)return' B+';if(p>=50)return' B';if(p>=40)return' C';return' F';}
+function renderResult(){document.getElementById('app').innerHTML=`<div class="card"><h2>Result</h2><p>Name: ${currentUser.name}</p><p>Class: ${currentUser.class}</p><p>Date: ${new Date().toLocaleDateString()}</p><p>Score: ${currentExam.score}/${questions.length}</p><p>Percent: ${currentExam.percent}%</p><p>Grade: ${currentExam.grade}</p><p>${currentExam.percent>=50?'Pass':'Fail'}</p><button onclick="printResult()">Print</button><button onclick="dashboard()">Back</button></div>`;}
+function printResult(){window.print();}
+function viewHistory(){document.getElementById('app').innerHTML=`<div class="card"><h2>History</h2>${history.map(h=>`<p>${h.started.toLocaleDateString()} - ${h.score}/${questions.length} (${h.percent}%)</p>`).join('')}<button onclick="dashboard()">Back</button></div>`;}
+function toggleMode(){document.body.classList.toggle('dark');}
+document.getElementById('app').addEventListener('click',e=>{if(e.target.closest('#regForm')){e.preventDefault();const name=document.getElementById('name').value;const email=document.getElementById('email').value;const cls=document.getElementById('class').value;if(!name||!email||!cls){document.getElementById('regMsg').textContent='All fields required';return;}const user={id:Date.now(),name,email,class:cls};users.push(user);saveDB();currentUser=user;render();}});init();
+</script>
+</body>
+</html>
